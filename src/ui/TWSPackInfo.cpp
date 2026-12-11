@@ -6,7 +6,7 @@ bool TWSPackInfo::init(TWSPack* tp)
     if (!Popup::init(335.f, 231.f, "TWS_Box.png"_spr))
         return false;
 
-    int reloadIconTries = 0;
+    auto reloadIconTries = std::make_shared<int>(0);
 
     texturePack = tp;
     texturePack->info = this;
@@ -15,21 +15,23 @@ bool TWSPackInfo::init(TWSPack* tp)
 
     LazySprite* icon = LazySprite::create({100, 100});
     icon->setLoadCallback(
-        [this, &reloadIconTries, tp, icon](Result<> result) {
+        [this, reloadIconTries, tp, icon](Result<> result) {
             if (!result.isOk()) 
             {
-                if (reloadIconTries < 3) {
+                if (*reloadIconTries < 3) {
+                    *reloadIconTries += 1;
+                    icon->loadFromUrl(tp->IconURL, geode::LazySprite::Format::kFmtPng);
+                    return;
+                } else {
                     log::info("failed to load icon, please refresh this TWS page to try again."); 
                     // fallback
                     icon->initWithSpriteFrameName("TWS_Error.png"_spr);
-                } else {
-                    icon->loadFromUrl(tp->IconURL, geode::LazySprite::Format::kFmtPng);
-                    reloadIconTries += 1;
                 }
             }
 
-            if (tp->featured) {
+            if (tp->featured && !this->m_mainLayer->getChildByID("featured-icon"_spr)) {
                 auto featuredSpr = CCSprite::createWithSpriteFrameName("TWS_Featured.png"_spr);
+                featuredSpr->setID("featured-icon"_spr);
                 featuredSpr->setScale(0.6);
                 featuredSpr->setPosition({ 45, 189.5 });
                 this->m_mainLayer->addChild(featuredSpr);
@@ -128,7 +130,8 @@ bool TWSPackInfo::init(TWSPack* tp)
     texturePack->downloadingIndicatorInfoPage->m_touchLogic->setVisible(false);
     texturePack->downloadingIndicatorInfoPage->setVisible(false);
 
-    if (std::filesystem::exists(fmt::format("{}/packs/{}.zip", Loader::get()->getInstalledMod("geode.texture-loader")->getConfigDir(), texturePack->TPName))) {
+    std::error_code ec;
+    if (std::filesystem::exists(getTexturePackZipPath(texturePack->TPName).string(), ec)) {
         if (texturePack->TPVersion != Mod::get()->getSavedValue<std::string>(texturePack->TPName)) {
             nameLabel->setColor({ 181, 219, 255 });
             tpDelete->setVisible(false);
@@ -148,7 +151,7 @@ void TWSPackInfo::onDownload(CCObject* sender) {
     //if (texturePack->isDownloading()) return;
     texturePack->downloadingIndicatorInfoPage->setVisible(true);
     tpDownload->setVisible(false);
-    texturePack->cell->updateDownloadStata();
+    if (texturePack->cell) texturePack->cell->updateDownloadStata();
     texturePack->downloadTP();
 }
 
@@ -160,17 +163,21 @@ void TWSPackInfo::onDelete(CCObject* sender) {
         "Nope", "Yeah",
         [this](auto, bool btn2) {
             if (btn2) {
-                std::string fileName = fmt::format("{}/packs/{}.zip", Loader::get()->getInstalledMod("geode.texture-loader")->getConfigDir(), texturePack->TPName);
-                std::filesystem::remove(fileName);
+                std::error_code removeEc;
+                std::filesystem::remove(getTexturePackZipPath(texturePack->TPName).string(), removeEc);
                 Notification::create(fmt::format("Deleted {}!", texturePack->TPName), CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png"))->show();
                 nameLabel->setColor({ 255, 255, 255 });
                 tpDelete->setVisible(false);
                 tpDownload->setVisible(true);
-                texturePack->cell->gradient->removeFromParentAndCleanup(true);
-                texturePack->cell->tpDownload->setVisible(true);
-                texturePack->cell->tpDelete->setVisible(false);
-                texturePack->cell->setOpacity((texturePack->cell->lighterColor) ? 100 : 50); 
-                texturePack->cell->gradient = nullptr;
+                if (texturePack->cell) {
+                    if (texturePack->cell->gradient) {
+                        texturePack->cell->gradient->removeFromParentAndCleanup(true);
+                        texturePack->cell->gradient = nullptr;
+                    }
+                    texturePack->cell->tpDownload->setVisible(true);
+                    texturePack->cell->tpDelete->setVisible(false);
+                    texturePack->cell->setOpacity((texturePack->cell->lighterColor) ? 100 : 50); 
+                }
                 texturePack->downloadSuccessful = false;
             }
         }

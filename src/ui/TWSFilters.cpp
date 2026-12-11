@@ -62,11 +62,10 @@ bool TWSFilters::init()
 
     imListeningToTheFilters = this->listenForClose().listen([this] {
         if (boobs::downloadsSort != oldDownloadsValue || boobs::recentlyUpdatedSort != oldRecentValue || boobs::featuredSort != oldFeaturedValue) {
-            TWSLayer::get->getTexturePacks(boobs::search);
+            if (TWSLayer::get) TWSLayer::get->getTexturePacks(boobs::search);
         }
         return ListenerResult::Propagate;
-    }); // will this work? lets find out! IM ROLLING THE DICE CALL MY ASS CUPHEAD BOOYAH!
-    // it infact did work.  fuck yes.
+    });
 
     return true;
 }

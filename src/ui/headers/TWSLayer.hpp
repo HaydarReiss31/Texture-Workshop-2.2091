@@ -8,7 +8,7 @@ using namespace geode::prelude;
 
 #include "../../tps/headers/TWSPack.hpp"
 
-class TWSLayer : public cocos2d::CCLayer, TextInputDelegate {
+class TWSLayer : public cocos2d::CCLayer {
 protected:
     CCLayerGradient* m_background;
     void parseJson(std::string str);
@@ -22,8 +22,8 @@ protected:
     CCScale9Sprite* bg;
     CCSprite* outline;
     CCSprite* filterPopdown;
-    CCLabelBMFont* pageCount;
-    CCLabelBMFont* errorText;
+    CCLabelBMFont* pageCount = nullptr;
+    CCLabelBMFont* errorText = nullptr;
     
     CCMenuItemSpriteExtra* refreshButton;
     CCMenuItemSpriteExtra* searchBtn;
@@ -48,8 +48,6 @@ protected:
     matjson::Value pageJson;
 
     //int page = 1;
-
-    virtual void textChanged(CCTextInputNode* p0);
 
     ~TWSLayer();
     

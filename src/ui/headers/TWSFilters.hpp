@@ -26,7 +26,6 @@ protected:
     bool init();
 
     void onToggle(CCObject* sender);
-    void onClose();
 
     bool oldFeaturedValue;
     bool oldDownloadsValue;

@@ -4,20 +4,21 @@ using namespace geode::prelude;
 #include "../ui/headers/TWSPackCell.hpp"
 #include "../ui/headers/TWSPackInfo.hpp"
 #include "../header/boobs.hpp"
+#include <Geode/utils/file.hpp>
 
 void TWSPack::downloadTP() {
     isDownloading = true;
     boobs::downloading.push_back(this);
     if (cell) {
         cell->tpDownload->setVisible(false);
-        downloadingIndicator->setVisible(true);
+        if (downloadingIndicator) downloadingIndicator->setVisible(true);
     }
 
     if (info) {
         info->tpDownload->setVisible(false);
-        downloadingIndicatorInfoPage->setVisible(true);
+        if (downloadingIndicatorInfoPage) downloadingIndicatorInfoPage->setVisible(true);
     }
-    auto weak = geode::WeakRef(this); // weakref is fucking bullshit god GEODE IS GOING TO MAKE ME KILL MYSELF
+    auto weak = geode::WeakRef(this);
 
     auto req = geode::utils::web::WebRequest();
 
@@ -31,7 +32,7 @@ void TWSPack::downloadTP() {
         }
     });
 
-    m_downloadTPlistener.spawn( 
+    m_downloadTPlistener.spawn(
         req.get(this->DownloadURL),
         [this, weak](geode::utils::web::WebResponse res) {
             if (!weak.lock()) {
@@ -39,27 +40,38 @@ void TWSPack::downloadTP() {
             }
 
             if (res.ok()) {
-                if(res.into(fmt::format("{}/packs/{}.zip", Loader::get()->getInstalledMod("geode.texture-loader")->getConfigDir(), TPName))) {
-                    Notification::create("Download Complete!", CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png"));
+                auto packsDir = getTexturePacksDir();
+                (void) geode::utils::file::createDirectoryAll(packsDir);
+                auto zipPath = getTexturePackZipPath(TPName);
+                if (res.into(zipPath).isOk()) {
+                    Notification::create("Download Complete!", CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png"))->show();
                     downloadSuccessful = true;
                     isDownloading = false;
-                    boobs::downloading.erase(std::remove(boobs::downloading.begin(), boobs::downloading.end(), this), boobs::downloading.end()); // texture workshop pack sacrificing itself to kill cheeseworks
+                    boobs::downloading.erase(std::remove(boobs::downloading.begin(), boobs::downloading.end(), this), boobs::downloading.end());
                     std::string versionSaveThing = fmt::format("{}", TPName);
                     Mod::get()->setSavedValue<std::string>(versionSaveThing, TPVersion);
                     if (info) {
                         info->tpDelete->setVisible(true);
-                        downloadingIndicatorInfoPage->setVisible(false);
+                        if (downloadingIndicatorInfoPage) downloadingIndicatorInfoPage->setVisible(false);
                     }
 
                     if (cell) {
-                        cell->updateDownloadStata();                    
+                        cell->updateDownloadStata();
                     } else {
-                        this->release(); 
-                        // no it seemed like a cool idea at the time
-                        // but it was costing me a shitload
-                        // so i had to release them back into the wild
+                        this->release();
                     }
+                    return;
                 }
+            }
+
+            isDownloading = false;
+            boobs::downloading.erase(std::remove(boobs::downloading.begin(), boobs::downloading.end(), this), boobs::downloading.end());
+            Notification::create("Failed to download texture pack.", CCSprite::createWithSpriteFrameName("GJ_deleteIcon_001.png"))->show();
+            if (cell) {
+                cell->updateDownloadStata();
+            }
+            if (info) {
+                info->updateDownloadStata();
             }
         }
     );

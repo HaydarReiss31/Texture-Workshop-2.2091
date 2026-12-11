@@ -1,10 +1,33 @@
 #pragma once
 #include <Geode/Geode.hpp>
+#include <Geode/utils/async.hpp>
+#include <Geode/utils/web.hpp>
+#include <algorithm>
 
 using namespace geode::prelude;
 
 class TWSPackCell;
 class TWSPackInfo;
+
+inline std::string sanitizePackFilename(std::string name) {
+    for (char& ch : name) {
+        if (ch == '/' || ch == '\\' || ch == ':') {
+            ch = '_';
+        }
+    }
+    return name;
+}
+
+inline asp::fs::Path getTexturePacksDir() {
+    if (auto* mod = Loader::get()->getInstalledMod("geode.texture-loader")) {
+        return mod->getConfigDir() / "packs";
+    }
+    return Mod::get()->getConfigDir() / "packs";
+}
+
+inline asp::fs::Path getTexturePackZipPath(std::string const& packName) {
+    return getTexturePacksDir() / fmt::format("{}.zip", sanitizePackFilename(packName));
+}
 
 class TWSPack : public cocos2d::CCObject {
     public:

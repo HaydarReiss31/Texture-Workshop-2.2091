@@ -20,12 +20,12 @@ class $modify(MyMenuLayer, MenuLayer) {
 			menu_selector(MyMenuLayer::onMyButton)
 		);
 		auto menu = this->getChildByID("right-side-menu");
-		menu->addChild(wsButton);
-		wsButton->setID("workshop-button"_spr);
-		menu->updateLayout();
-		if (Mod::get()->getSavedValue<bool>("version-filter")) {
-			boobs::versionFilter = Mod::get()->getSavedValue<bool>("version-filter");
+		if (menu) {
+			menu->addChild(wsButton);
+			wsButton->setID("workshop-button"_spr);
+			menu->updateLayout();
 		}
+		boobs::versionFilter = Mod::get()->getSettingValue<bool>("version-filter");
 		return true;
 	}
 

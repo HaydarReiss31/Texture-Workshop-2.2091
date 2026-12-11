@@ -1,12 +1,10 @@
 {
-	"geode": "5.8.2",
+	"geode": "6.0.0",
 	"gd": {
-		"win": "2.2081",
-		"mac": "2.2081",
-		"ios": "2.2081",
-		"android": "2.2081"
+		"win": "2.2091",
+		"android": "2.2091"
 	},
-	"version": "v2.1.4",
+	"version": "v2.1.5",
 	"id": "uproxide.textures",
 	"name": "Texture Workshop",
 	"developer": "Uproxide",
@@ -25,11 +23,11 @@
 	"dependencies": {
 		"geode.texture-loader": {
 			"required": true,
-			"version": ">=1.9.0"
+			"version": ">=1.11.0"
 		},
 		"uproxide.happy_textures": {
 			"required": true,
-			"version": ">=2.1.11"
+			"version": ">=2.1.15"
 		}
 	},
 	"settings": {

@@ -265,15 +265,15 @@ bool TWSLayer::init() {
 
     inp->setPosition(ccp(18, 208));
     inp->hideBG();
-    inp->setScale(0.7); // this is so fucking scuffed dude but i guess it works
-    auto inputNode = inp->getInputNode();
-    inputNode->setTag(12);
-    inputNode->setPositionY(inputNode->getPositionY() - 5);
-    inputNode->setPositionX(5);
-    inputNode->m_textLabel->setAnchorPoint(ccp(0, 0.5));
-    inputNode->m_textLabel->setScale(0.6);
-    inp->setDelegate(this);
+    inp->setScale(0.7);
+    inp->setAlignment(Label::Alignment::Left);
+    inp->setFontScale(0.6f);
     inp->setCommonFilter(CommonFilter::Any);
+    inp->setCallback([this](std::string const& text) {
+        boobs::search = text;
+        this->unschedule(schedule_selector(TWSLayer::doThingIdrk));
+        this->scheduleOnce(schedule_selector(TWSLayer::doThingIdrk), 1.5f);
+    });
 
     filterPopdown = CCSprite::createWithSpriteFrameName("TWS_FiltersPopdown.png"_spr);
     this->outline->addChild(filterPopdown);
@@ -289,11 +289,14 @@ bool TWSLayer::init() {
 
     creatorInp = TextInput::create(85, "Creator", "bigFont.fnt");
     creatorInp->setTag(13);
-    creatorInp->setDelegate(this);
     creatorInp->setCommonFilter(CommonFilter::Any);
     creatorInp->setScale(0.675);
+    creatorInp->setCallback([this](std::string const& text) {
+        boobs::creatorSearch = text;
+        this->unschedule(schedule_selector(TWSLayer::doThingIdrk));
+        this->scheduleOnce(schedule_selector(TWSLayer::doThingIdrk), 1.5f);
+    });
     filterMenu->addChild(creatorInp);
-    creatorInp->getInputNode()->setTag(13);
     creatorInp->setPositionX(113);
     creatorInp->setZOrder(1);
 
@@ -405,6 +408,7 @@ void TWSLayer::getTexturePacks(std::string searchQuery) {
 
     if (errorText) {
         outline->removeChild(errorText, true);
+        errorText = nullptr;
     }
 
     //if (nextPage && nextPage->isVisible()) nextPage->setVisible(false);
@@ -466,7 +470,8 @@ void TWSLayer::getTexturePacks(std::string searchQuery) {
             //log::debug("Response: {}", value.code());
             //log::debug("Body: {}", value.string().unwrap());
             if (res.ok()) {
-                if (res.string().unwrap() == "{}") {
+                auto strRes = res.string();
+                if (strRes.isOk() && strRes.unwrap() == "{}") {
                     errorText = CCLabelBMFont::create("No texture packs found!", "bigFont.fnt");
                     outline->addChild(errorText);
                     errorText->setScale(0.3);
@@ -477,8 +482,21 @@ void TWSLayer::getTexturePacks(std::string searchQuery) {
                     nextPage->setVisible(false);
                     prevPage->setVisible(false);
                 } else {
-                    pageJson = res.json().unwrap();
-                    //log::debug("Page JSON: {}", pageJson.dump());
+                    auto jsonRes = res.json();
+                    if (jsonRes.isErr()) {
+                        if (errorText) errorText->removeMeAndCleanup();
+                        errorText = CCLabelBMFont::create("Something went wrong while parsing TPs!\nPlease try again later.", "bigFont.fnt");
+                        outline->addChild(errorText);
+                        errorText->setScale(0.3);
+                        errorText->setID("error-text"_spr);
+                        errorText->setPosition({ 22.5, 191.875});
+                        errorText->setAnchorPoint({ 0, 1 });
+                        loading->setVisible(false);
+                        nextPage->setVisible(false);
+                        prevPage->setVisible(false);
+                        return;
+                    }
+                    pageJson = jsonRes.unwrap();
                     setupTPCells();
                 }
             } else {
@@ -538,21 +556,25 @@ void TWSLayer::getTexturePacksCount(std::string searchQuery) {
         [this](geode::utils::web::WebResponse res) {
             //log::debug("Response: {}", res.code());
             //log::debug("Body: {}", res.string().unwrap());
-            if (!res.ok() || res.json().unwrap()["success"].asBool().unwrap() == false) {
-                log::error("Failed to get TP count: {}", res.string().unwrap());
+            auto jsonRes = res.json();
+            if (!res.ok() || jsonRes.isErr() || !jsonRes.unwrap()["success"].asBool().unwrapOr(false)) {
+                log::error("Failed to get TP count: {}", res.string().unwrapOr("unavailable"));
             } else {
-                if (res.json().unwrap()["count"].asInt().unwrap() == 0) {
+                auto const& body = jsonRes.unwrap();
+                int countVal = static_cast<int>(body["count"].asInt().unwrapOr(0));
+                int pageCountVal = static_cast<int>(body["pageCount"].asInt().unwrapOr(1));
+                if (countVal == 0) {
                     return;
                 }
 
-                if (res.json().unwrap()["pageCount"].asInt().unwrap() < boobs::page) {
-                    boobs::page = res.json().unwrap()["pageCount"].asInt().unwrap();
+                if (pageCountVal < boobs::page) {
+                    boobs::page = std::max(1, pageCountVal);
                     getTexturePacks(boobs::search);
                     nextPage->setVisible(false);
                 }
 
                 auto director = CCDirector::sharedDirector();
-                std::string formattedText = fmt::format("Page {}/{} ({} Total)", boobs::page, res.json().unwrap()["pageCount"].asInt().unwrap(), res.json().unwrap()["count"].asInt().unwrap()).c_str();
+                std::string formattedText = fmt::format("Page {}/{} ({} Total)", boobs::page, pageCountVal, countVal);
                 if (pageCount) {
                     pageCount->setString(formattedText.c_str());
                     pageCount->setVisible(true);
@@ -563,7 +585,6 @@ void TWSLayer::getTexturePacksCount(std::string searchQuery) {
                     pageCount->setAnchorPoint({1, 1});
                     pageCount->setPosition(ccp(director->getScreenRight() - 2, director->getScreenTop() - 2));
                 }
-                
             }
         }
     );
@@ -589,24 +610,20 @@ void TWSLayer::setupTPCells() {
     for (auto& value : pageJson) {
         auto tpObject = value;
 
-        bool featured = false;
-        if (tpObject["packFeature"].asInt().unwrap() == 1) {
-            featured = true;
-        } else {
-            featured = false;
-        }
+        bool featured = tpObject["packFeature"].asInt().unwrapOr(0) == 1;
+        int packID = static_cast<int>(tpObject["packID"].asInt().unwrapOr(0));
 
         TWSPack* tp = TWSPack::create(
-            tpObject["packID"].asInt().unwrap(),
-            tpObject["packName"].asString().unwrap(),
-            tpObject["downloadLink"].asString().unwrap(),
-            tpObject["packLogo"].asString().unwrap(),
-            tpObject["packDescription"].asString().unwrap(),
-            tpObject["packCreator"].asString().unwrap(),
-            tpObject["packVersion"].asString().unwrap(),
-            tpObject["gdVersion"].asString().unwrap(),
+            packID,
+            tpObject["packName"].asString().unwrapOr(""),
+            tpObject["downloadLink"].asString().unwrapOr(""),
+            tpObject["packLogo"].asString().unwrapOr(""),
+            tpObject["packDescription"].asString().unwrapOr(""),
+            tpObject["packCreator"].asString().unwrapOr(""),
+            tpObject["packVersion"].asString().unwrapOr(""),
+            tpObject["gdVersion"].asString().unwrapOr(""),
             featured,
-            tpObject["packDownloads"].asInt().unwrap()
+            static_cast<int>(tpObject["packDownloads"].asInt().unwrapOr(0))
         );
 
         tps.push_back(tp);
@@ -615,7 +632,7 @@ void TWSLayer::setupTPCells() {
 
         TWSPack* existingTp = nullptr;
         for (auto* downloadingTp : boobs::downloading) {
-            if (downloadingTp && downloadingTp->ID == tpObject["packID"].asInt().unwrap()) {
+            if (downloadingTp && downloadingTp->ID == packID) {
                 existingTp = downloadingTp;
             }
         }
@@ -677,7 +694,11 @@ void TWSLayer::onRefresh(CCObject*) {
 }
 
 void TWSLayer::onPacksFolder(CCObject*) {
-    utils::file::openFolder(Loader::get()->getInstalledMod("geode.texture-loader")->getConfigDir());
+    if (auto* tl = Loader::get()->getInstalledMod("geode.texture-loader")) {
+        utils::file::openFolder(tl->getConfigDir());
+    } else {
+        utils::file::openFolder(Mod::get()->getConfigDir());
+    }
 }
 
 // prev/next page of texture packs
@@ -739,21 +760,6 @@ void TWSLayer::onSearch(CCObject*) {
 
 void TWSLayer::keyBackClicked() {
     onClose(nullptr);
-}
-
-void TWSLayer::textChanged(CCTextInputNode* node) {
-    if (node->getTag() == 12) {
-        boobs::search = inp->getString();
-
-        this->unschedule(schedule_selector(TWSLayer::doThingIdrk));
-        this->scheduleOnce(schedule_selector(TWSLayer::doThingIdrk), 1.5f);    
-    } else if (node->getTag() == 13) {
-        boobs::creatorSearch = creatorInp->getString();
-
-        this->unschedule(schedule_selector(TWSLayer::doThingIdrk));
-        this->scheduleOnce(schedule_selector(TWSLayer::doThingIdrk), 1.5f);   
-    }
-
 }
 
 void TWSLayer::doThingIdrk(float) {
