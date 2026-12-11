@@ -28,4 +28,4 @@ endif()
 
 add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 
-setup_geode_mod(${PROJECT_NAME} EXTERNALS uproxide.happy_textures:>=2.1.15)
+setup_geode_mod(${PROJECT_NAME} EXTERNALS uproxide.happy_textures:>=v2.1.15)
